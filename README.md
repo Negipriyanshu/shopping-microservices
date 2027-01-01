@@ -10,7 +10,9 @@ flowchart LR
 
     Client -->|"HTTP :8083"| PS["product-service"]
     Client -->|"HTTP :8081"| OS["order-service"]
-    Client -->|"HTTP :8080"| IS["inventory-service"]
+    Client -->|"HTTP :8085"| IS["inventory-service"]
+
+    OS -->|"WebClient GET /api/inventory/?skuCode=..."| IS
 
     PS --> Mongo[("MongoDB\nproduct_service")]
     OS --> PgOrder[("PostgreSQL\norder_service")]
@@ -22,8 +24,8 @@ flowchart LR
 | Service | Port | Database | Technology | Base Path |
 | :--- | :---: | :--- | :--- | :--- |
 | **product-service** | `8083` | MongoDB (`product_service`) | Spring Web MVC, Spring Data MongoDB, Lombok | `/api/prod/` |
-| **order-service** | `8081` | PostgreSQL (`order_service`) | Spring Web MVC, Spring Data JPA, Lombok | `/api/order/` |
-| **inventory-service** | `8080` | PostgreSQL (`inventory_service`) | Spring Web MVC, Spring Data JPA, Lombok | `/api/inventory/` |
+| **order-service** | `8081` | PostgreSQL (`order_service`) | Spring Web MVC, Spring Data JPA, WebClient (WebFlux), Lombok | `/api/order/` |
+| **inventory-service** | `8085` | PostgreSQL (`inventory_service`) | Spring Web MVC, Spring Data JPA, Lombok | `/api/inventory/` |
 
 ---
 
@@ -81,7 +83,7 @@ flowchart LR
   }
   ```
 
-### `inventory-service` (`http://localhost:8080`)
+### `inventory-service` (`http://localhost:8085`)
 - `POST /api/inventory/` — Create an inventory record
   ```json
   {
@@ -89,7 +91,7 @@ flowchart LR
     "quantity": 100
   }
   ```
-- `GET /api/inventory/{skuCode}` — Check if a SKU is in stock *(note: path mapping in `InventoryController` currently uses `{id}` — update to `{skuCode}` to match `@PathVariable String skuCode`)*
+- `GET /api/inventory/?skuCode=iphone_15&skuCode=samsung_s24` — Check stock status for one or more SKU codes (returns `List<InventoryResponse>` with `skuCode` and `isInStock`)
 
 ---
 
@@ -116,7 +118,7 @@ cd shopping-microservices/product-service
 cd shopping-microservices/order-service
 .\mvnw.cmd spring-boot:run
 
-# inventory-service (port 8080)
+# inventory-service (port 8085)
 cd shopping-microservices/inventory-service
 .\mvnw.cmd spring-boot:run
 ```
@@ -126,8 +128,12 @@ cd shopping-microservices/inventory-service
 - GitHub repository: `git@github.com:Negipriyanshu/shopping-microservices.git` (SHA-256 object format).
 
 ## Changelog
-- **order-service:** Added `@Service` to `OrderService`, `@Entity` to `OrderLineItems`, fixed `Order.id` generation strategy and table name, verified `POST /api/order/placeOrder` with temporary H2, migrated from MySQL to PostgreSQL (`order_service`, port `8081`), tested placing single-item and multi-item orders.
-- **inventory-service:** Added `@Id` to `Inventory.id`, migrated from MySQL to PostgreSQL (`inventory_service`, port `8080`), fixed static builder call warning (`Inventory.builder()`), verified `POST /api/inventory/` with temporary H2 and PostgreSQL.
-- **product-service:** Configured `server.port=8083` and MongoDB URI using Spring Boot 4's `spring.mongodb.uri=mongodb://localhost:27017/product_service`, verified product creation in `product_service` database.
-- **Repo:** Initialized Git with SHA-256 object format and pushed to GitHub.
+- **Inter-service communication (`order-service` ↔ `inventory-service`):**
+  - Added `WebClient` configuration in `order-service` to call `inventory-service` (`GET http://localhost:8085/api/inventory/?skuCode=...`).
+  - Added `InventoryResponse` DTO in both `order-service` and `inventory-service`.
+  - Updated `inventory-service` (`server.port=8085`) with `findBySkuCodeIn(List<String>)` to return stock status (`quantity > 0`) for multiple SKUs in a single call.
+  - Updated `OrderService.placeOrder` to verify all requested items are in stock before saving the order, throwing an `IllegalArgumentException` if any item is out of stock.
+- **order-service:** Configured with PostgreSQL (`order_service`, port `8081`) and `POST /api/order/placeOrder`.
+- **inventory-service:** Configured with PostgreSQL (`inventory_service`, port `8085`) and inventory CRUD endpoints.
+- **product-service:** Configured with MongoDB (`product_service`, port `8083`) using Spring Boot 4's `spring.mongodb.uri`.
 - **Docs:** Added `README.md` with architecture diagram, database schemas, API endpoints, and changelog.
