@@ -7,12 +7,17 @@ A Spring Boot microservices project (`Spring Boot 4.2.1`, `Java 17`) with separa
 ```mermaid
 flowchart LR
     Client["Client (REST / Postman / curl)"]
+    DS["discovery-server\nEureka (:8761)"]
 
     Client -->|"HTTP :8083"| PS["product-service"]
     Client -->|"HTTP :8081"| OS["order-service"]
     Client -->|"HTTP :8085"| IS["inventory-service"]
 
-    OS -->|"WebClient GET /api/inventory/?skuCode=..."| IS
+    PS -.->|"Register"| DS
+    OS -.->|"Register / Discover"| DS
+    IS -.->|"Register"| DS
+
+    OS -->|"LoadBalanced WebClient\nhttp://inventory-service/api/inventory/"| IS
 
     PS --> Mongo[("MongoDB\nproduct_service")]
     OS --> PgOrder[("PostgreSQL\norder_service")]
@@ -23,9 +28,10 @@ flowchart LR
 
 | Service | Port | Database | Technology | Base Path |
 | :--- | :---: | :--- | :--- | :--- |
-| **product-service** | `8083` | MongoDB (`product_service`) | Spring Web MVC, Spring Data MongoDB, Lombok | `/api/prod/` |
-| **order-service** | `8081` | PostgreSQL (`order_service`) | Spring Web MVC, Spring Data JPA, WebClient (WebFlux), Lombok | `/api/order/` |
-| **inventory-service** | `8085` | PostgreSQL (`inventory_service`) | Spring Web MVC, Spring Data JPA, Lombok | `/api/inventory/` |
+| **discovery-server** | `8761` | — | Spring Cloud Netflix Eureka Server (`2026.0.1`) | `/` |
+| **product-service** | `8083` | MongoDB (`product_service`) | Spring Web MVC, Spring Data MongoDB, Eureka Client, Lombok | `/api/prod/` |
+| **order-service** | `8081` | PostgreSQL (`order_service`) | Spring Web MVC, Spring Data JPA, WebClient (WebFlux), Eureka Client, Lombok | `/api/order/` |
+| **inventory-service** | `8085` | PostgreSQL (`inventory_service`) | Spring Web MVC, Spring Data JPA, Eureka Client, Lombok | `/api/inventory/` |
 
 ---
 
@@ -107,29 +113,39 @@ flowchart LR
 
 ## Running the Services
 
-Run each service from its own directory:
+Start `discovery-server` first, then run each service in its own terminal:
 
 ```powershell
-# product-service (port 8083)
+# 1. discovery-server (port 8761)
+cd shopping-microservices/discovery-server
+.\mvnw.cmd spring-boot:run
+
+# 2. product-service (port 8083)
 cd shopping-microservices/product-service
 .\mvnw.cmd spring-boot:run
 
-# order-service (port 8081)
+# 3. order-service (port 8081)
 cd shopping-microservices/order-service
 .\mvnw.cmd spring-boot:run
 
-# inventory-service (port 8085)
+# 4. inventory-service (port 8085)
 cd shopping-microservices/inventory-service
 .\mvnw.cmd spring-boot:run
 ```
+
+Open the Eureka dashboard at http://localhost:8761 to verify all services are registered and `UP`.
 
 ## Notes
 - Update PostgreSQL credentials in each service's `src/main/resources/application.properties` if your local setup differs.
 - GitHub repository: `git@github.com:Negipriyanshu/shopping-microservices.git` (SHA-256 object format).
 
 ## Changelog
+- **Service Discovery (`discovery-server`):**
+  - Added Eureka Server (`discovery-server`, port `8761`) using Spring Cloud `2026.0.1`.
+  - Converted root `shopping-microservices/pom.xml` into a parent POM managing `spring-boot-starter-parent:4.2.1` and `spring-cloud-dependencies`.
+  - Registered `product-service`, `order-service`, and `inventory-service` as Eureka clients and verified all 3 appear as `UP` in the Eureka dashboard.
 - **Inter-service communication (`order-service` ↔ `inventory-service`):**
-  - Added `WebClient` configuration in `order-service` to call `inventory-service` (`GET http://localhost:8085/api/inventory/?skuCode=...`).
+  - Configured `@LoadBalanced WebClient.Builder` in `order-service` to call `inventory-service` via Eureka (`GET http://inventory-service/api/inventory/?skuCode=...`).
   - Added `InventoryResponse` DTO in both `order-service` and `inventory-service`.
   - Updated `inventory-service` (`server.port=8085`) with `findBySkuCodeIn(List<String>)` to return stock status (`quantity > 0`) for multiple SKUs in a single call.
   - Updated `OrderService.placeOrder` to verify all requested items are in stock before saving the order, throwing an `IllegalArgumentException` if any item is out of stock.
