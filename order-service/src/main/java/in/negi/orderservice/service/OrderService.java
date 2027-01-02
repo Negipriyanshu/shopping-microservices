@@ -4,12 +4,10 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.UUID;
 
-import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.reactive.function.client.WebClient;
 
-import in.negi.orderservice.config.WebClientConfig;
 import in.negi.orderservice.models.Order;
 import in.negi.orderservice.models.OrderLineItems;
 import in.negi.orderservice.models.dto.OrderLineItemsDto;
@@ -22,11 +20,11 @@ import in.negi.orderservice.repository.OrderRepository;
 @Transactional
 public class OrderService {
     private final OrderRepository orderRepository;
-    private final WebClient webClient;
+    private final WebClient.Builder webClientBuilder;
 
-    public OrderService(OrderRepository orderRepository,WebClient webClient){
+    public OrderService(OrderRepository orderRepository, WebClient.Builder webClientBuilder){
         this.orderRepository=orderRepository;
-        this.webClient=webClient;
+        this.webClientBuilder=webClientBuilder;
     }
 
     public Order placeOrder(OrderRequest orderRequest){
@@ -46,8 +44,8 @@ public class OrderService {
                                 .toList();
 
         // call inventory service and place order if order item in stocks
-        InventoryResponse[] inventoryResponses = webClient.get()
-                .uri("http://localhost:8085/api/inventory/",
+        InventoryResponse[] inventoryResponses = webClientBuilder.build().get()
+                .uri("http://inventory-service/api/inventory/",
                     uriBuilder -> uriBuilder.queryParam("skuCode", skuCodes).build()
                 )
                 .retrieve()
